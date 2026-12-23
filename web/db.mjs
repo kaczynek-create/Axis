@@ -1,0 +1,6 @@
+const database=new Promise((res,rej)=>{const request=indexedDB.open('axis-local',1);request.onupgradeneeded=()=>request.result.createObjectStore('state');request.onsuccess=()=>{request.result.onversionchange=()=>request.result.close();res(request.result)};request.onerror=()=>rej(request.error);request.onblocked=()=>rej(Error('Zamknij pozostałe karty Axis i odśwież.'))});
+let revision=null;
+export async function read(){const d=await database;return new Promise((ok,no)=>{const r=d.transaction('state').objectStore('state').get('current');r.onsuccess=()=>{revision=r.result?.revision??null;ok(r.result?.data??r.result)};r.onerror=()=>no(r.error)})}
+export async function write(state){const d=await database;return new Promise((ok,no)=>{const tx=d.transaction('state','readwrite');const store=tx.objectStore('state'), r=store.get('current'), next=crypto.randomUUID();let stale=false;
+ r.onsuccess=()=>{if((r.result?.revision??null)!==revision){stale=true;tx.abort();return}store.put({revision:next,data:state},'current')};
+ tx.oncomplete=()=>{revision=next;ok()};tx.onabort=tx.onerror=()=>no(stale?Error('Axis jest otwarty w innej karcie. Odśwież tę kartę i spróbuj ponownie.'):tx.error||Error('Nie zapisano danych.'))})}
